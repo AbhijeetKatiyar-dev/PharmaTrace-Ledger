@@ -156,10 +156,25 @@ function openReceiveModal(shipment, user, onDone) {
       if (user.role !== "manager" && user.role !== "pharmacist") { toast("Unauthorized action for your role.", "bad"); return false; }
       if (shipment.to !== user.name) return "This shipment is addressed to " + shipment.to + ".";
       const latestShipment = getShipments().find(function (item) { return item.shipmentId === shipment.shipmentId; });
-      if (!latestShipment || latestShipment.status === "Delivered" || latestShipment.status === "Halted") return "This shipment is no longer awaiting receipt.";
+      const batchAtReceipt = latestShipment ? getBatch(latestShipment.batchId) : null;
+      const hasReceiptFailure = latestShipment && getReports().some(function (r) {
+        return r.batchId === latestShipment.batchId && r.reason === "Receipt check failed";
+      });
+      const retryableLegacyReceipt = !!(latestShipment && latestShipment.status === "Delivered" &&
+        batchAtReceipt && batchAtReceipt.status === "Under Review" && hasReceiptFailure);
+      if (!latestShipment || latestShipment.status === "Halted" ||
+          (latestShipment.status === "Delivered" && !retryableLegacyReceipt)) {
+        return "This shipment is no longer awaiting receipt.";
+      }
       // Always validate and update the latest stored shipment record.
       const current = getShipments().find(function (item) { return item.shipmentId === shipment.shipmentId; });
-      if (!current || current.status === "Delivered" || current.status === "Halted") return "This shipment is no longer awaiting receipt.";
+      const currentBatch = current ? getBatch(current.batchId) : null;
+      const canRecoverOldFailure = !!(current && current.status === "Delivered" &&
+        currentBatch && currentBatch.status === "Under Review" &&
+        getReports().some(function (r) { return r.batchId === current.batchId && r.reason === "Receipt check failed"; }));
+      if (!current || current.status === "Halted" || (current.status === "Delivered" && !canRecoverOldFailure)) {
+        return "This shipment is no longer awaiting receipt.";
+      }
       const enteredSeal = fieldValue(body, "rcSeal").trim().toUpperCase();
       const enteredQtyText = fieldValue(body, "rcQty");
       const qty = Number(enteredQtyText);
