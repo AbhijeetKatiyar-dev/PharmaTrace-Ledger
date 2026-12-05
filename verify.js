@@ -43,7 +43,7 @@ document.getElementById("scanBtn").addEventListener("click", function () {
 });
 
 function render() {
-  const inc = getShipments().filter(function (s) { return s.to === me.name && s.status !== "Delivered" && s.status !== "Halted"; });
+  const inc = getShipments().filter(function (s) { return s.to === me.name && s.status !== "Halted" && (s.status !== "Delivered" || isRetryableReceipt(s)); });
   document.getElementById("incoming").innerHTML = inc.length ? inc.map(function (s) {
     const b = getBatch(s.batchId);
     return '<tr data-ship="' + s.shipmentId + '"><td class="pt-serial">' + esc(s.shipmentId) + "</td><td>" + esc(b.drugName) +
