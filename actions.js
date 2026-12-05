@@ -156,7 +156,7 @@ function openReceiveModal(shipment, user, onDone) {
       '<p class="small text-body-secondary">' + esc(b.drugName) + " · batch " + serial(b.batchId) + " · from " + esc(shipment.from) + " · expected " + esc(fmtDate(shipment.expectedArrival)) + "</p>" +
       '<p class="pt-note">Confirm the shipment has arrived. Check the carton yourself and enter what you <strong>see</strong>, not what is on the paperwork.</p>' +
       '<div class="row g-3"><div class="col-sm-6"><label class="form-label" for="rcSeal">Seal number on the carton</label>' +
-      '<input class="form-control pt-mono-input" id="rcSeal" placeholder="S-00000"></div>' +
+      '<input class="form-control pt-mono-input" id="rcSeal" name="shipment-seal-code" type="text" autocomplete="new-password" autocapitalize="characters" spellcheck="false" data-lpignore="true" data-1p-ignore="true" placeholder="S-00000"></div>' +
       '<div class="col-sm-6"><label class="form-label" for="rcQty">Units counted</label>' +
       '<input class="form-control" type="number" id="rcQty" placeholder="' + shipment.quantity + '"></div>' +
       '<div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="rcIntact" checked>' +
