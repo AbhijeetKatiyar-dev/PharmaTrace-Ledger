@@ -5,7 +5,7 @@ renderNav(me, "Manager Dashboard");
 document.getElementById("pageTitle").textContent = me.name;
 
 function incoming() {
-  return getShipments().filter(function (s) { return s.to === me.name && s.status !== "Delivered" && s.status !== "Halted"; });
+  return getShipments().filter(function (s) { return s.to === me.name && s.status !== "Halted" && (s.status !== "Delivered" || isRetryableReceipt(s)); });
 }
 function outgoing() {
   return getShipments().filter(function (s) { return s.from === me.name; }).reverse();
