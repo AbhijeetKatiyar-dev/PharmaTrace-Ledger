@@ -138,6 +138,15 @@ function showImpact(batchId) {
   });
 }
 
+// A previous version incorrectly marked failed receipt attempts as Delivered.
+// Keep those shipments available for a corrected re-check.
+function isRetryableReceipt(shipment) {
+  if (!shipment || shipment.status !== "Delivered") return false;
+  const batch = getBatch(shipment.batchId);
+  return !!(batch && batch.status === "Under Review" &&
+    getReports().some(function (r) { return r.batchId === shipment.batchId && r.reason === "Receipt check failed"; }));
+}
+
 // ---------- Receive a shipment (hub or pharmacy) ----------
 function openReceiveModal(shipment, user, onDone) {
   const b = getBatch(shipment.batchId);
