@@ -157,33 +157,58 @@ function openReceiveModal(shipment, user, onDone) {
       if (shipment.to !== user.name) return "This shipment is addressed to " + shipment.to + ".";
       const latestShipment = getShipments().find(function (item) { return item.shipmentId === shipment.shipmentId; });
       if (!latestShipment || latestShipment.status === "Delivered" || latestShipment.status === "Halted") return "This shipment is no longer awaiting receipt.";
-      const seal = fieldValue(body, "rcSeal").toUpperCase(), qty = Number(fieldValue(body, "rcQty"));
+      // Always validate and update the latest stored shipment record.
+      const current = getShipments().find(function (item) { return item.shipmentId === shipment.shipmentId; });
+      if (!current || current.status === "Delivered" || current.status === "Halted") return "This shipment is no longer awaiting receipt.";
+      const enteredSeal = fieldValue(body, "rcSeal").trim().toUpperCase();
+      const enteredQtyText = fieldValue(body, "rcQty");
+      const qty = Number(enteredQtyText);
       const intact = body.querySelector("#rcIntact").checked;
-      if (!seal || !fieldValue(body, "rcQty")) return "Enter the seal number and the units you counted.";
+      if (!enteredSeal || !enteredQtyText) return "Enter the seal number and the units you counted.";
+
+      // Normalize harmless formatting differences; do not treat a valid receipt as a discrepancy.
+      const expectedSeal = String(current.sealNumber || "").trim().toUpperCase();
+      const expectedQty = Number(current.quantity);
       const problems = [];
-      if (seal !== shipment.sealNumber.toUpperCase()) problems.push("seal mismatch (expected " + shipment.sealNumber + ", found " + seal + ")");
+      if (!expectedSeal || enteredSeal !== expectedSeal) {
+        problems.push("seal mismatch (expected " + (current.sealNumber || "not recorded") + ", found " + enteredSeal + ")");
+      }
       if (!intact) problems.push("seal broken");
-      if (qty !== Number(shipment.quantity)) problems.push("quantity mismatch (expected " + shipment.quantity + ", counted " + qty + ")");
-      const fresh = getBatch(shipment.batchId);
-      shipment.status = "Delivered";
-      shipment.receivedAt = new Date().toISOString();
-      fresh.currentHolder = user.name;
+      if (!Number.isFinite(qty) || !Number.isInteger(qty) || qty !== expectedQty) {
+        problems.push("quantity mismatch (expected " + expectedQty + ", counted " + enteredQtyText + ")");
+      }
+
+      const fresh = getBatch(current.batchId);
       if (problems.length) {
+        // A failed check must not falsely transfer custody or mark the shipment delivered.
+        // Keep it visible in Incoming shipments so the receiver can correct an entry and retry.
+        current.status = "In Transit";
+        delete current.receivedAt;
         fresh.status = "Under Review";
-        appendEntry(fresh, { location: user.location, actor: user.name, status: "Received with discrepancy – " + problems.join("; ") });
+        appendEntry(fresh, { location: user.location, actor: user.name, status: "Receipt check failed – " + problems.join("; ") });
         const reports = getReports();
         reports.unshift({ batchId: fresh.batchId, by: user.name, reason: "Receipt check failed", note: problems.join("; "), time: new Date().toISOString() });
         saveReports(reports);
-        notify(["Drug Control Office", fresh.manufacturer, shipment.from], "Under review: " + fresh.drugName + " (" + fmtId(fresh.batchId) + ") received at " + user.name + " with " + problems.join("; ") + ".");
+        notify(["Drug Control Office", fresh.manufacturer, current.from], "Under review: " + fresh.drugName + " (" + fmtId(fresh.batchId) + ") receipt check at " + user.name + " failed: " + problems.join("; ") + ".");
         audit(user.name, user.role, "Receipt check failed: " + problems.join("; "), fresh.batchId);
-        toast("Discrepancy recorded. Batch moved to Under Review.", "warn");
+        toast("Discrepancy recorded. Correct the details and retry receipt; the shipment remains incoming.", "warn");
       } else {
+        current.status = "Delivered";
+        current.receivedAt = new Date().toISOString();
+        fresh.currentHolder = user.name;
+        // If this batch was flagged only by an earlier receipt-entry mistake, a clean
+        // re-check resolves that receipt flag. Other reports remain for regulator review.
+        const reports = getReports();
+        const hasOtherReport = reports.some(function (r) {
+          return r.batchId === fresh.batchId && r.reason !== "Receipt check failed";
+        });
+        if (fresh.status === "Under Review" && !hasOtherReport) fresh.status = "Genuine";
         appendEntry(fresh, { location: user.location, actor: user.name, status: "Received at " + user.name + " · seal ✔ quantity ✔" });
-        audit(user.name, user.role, "Received " + shipment.shipmentId, fresh.batchId);
+        audit(user.name, user.role, "Received " + current.shipmentId, fresh.batchId);
         toast("Received. All checks passed.");
       }
       updateBatch(fresh);
-      updateShipment(shipment);
+      updateShipment(current);
       if (onDone) onDone();
     }
   });
